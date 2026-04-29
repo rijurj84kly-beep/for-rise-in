@@ -1,39 +1,58 @@
 import React, { useState } from 'react'
-import { useAccount, useConnect, useDisconnect, useBalance, useReadContract } from 'wagmi'
-import { LendingPoolABI } from './abis/LendingPool'
-
-// Replace this with your actual deployed contract address later
-const LENDING_POOL_ADDRESS = '0x1234567890123456789012345678901234567890' as const
+import { isConnected as isFreighterInstalled, requestAccess } from '@stellar/freighter-api'
 
 function App() {
-  const { address, isConnected } = useAccount()
-  const { connectors, connect, isPending } = useConnect()
-  const { disconnect } = useDisconnect()
-  const { data: balance } = useBalance({ address })
-
-  // Read Account Info from Smart Contract
-  const { data: accountInfo } = useReadContract({
-    address: LENDING_POOL_ADDRESS,
-    abi: LendingPoolABI,
-    functionName: 'getAccountInfo',
-    args: address ? [address] : undefined,
-    query: {
-      enabled: !!address,
-    }
-  })
-
-  const supplied = accountInfo ? (Number(accountInfo[0]) / 1e18).toFixed(2) : '0.00'
-  const borrowed = accountInfo ? (Number(accountInfo[1]) / 1e6).toFixed(2) : '0.00'
+  const [address, setAddress] = useState('')
+  const [isConnected, setIsConnected] = useState(false)
+  const [isPending, setIsPending] = useState(false)
   
-  const maxUint256 = BigInt("115792089237316195423570985008687907853269984665640564039457584007913129639935")
-  const healthFactor = accountInfo 
-    ? accountInfo[2] === maxUint256 ? '∞' : (Number(accountInfo[2]) / 1e18).toFixed(2)
-    : '0.00'
+  const connectWallet = async () => {
+    setIsPending(true)
+    try {
+      // Phase 3: Detect Freighter in browser
+      const installed = await isFreighterInstalled()
+      if (!installed) {
+        alert("Please install Freighter wallet")
+        setIsPending(false)
+        return
+      }
+
+      // Phase 4: Connect user wallet & Phase 5: Get public key
+      const access = await requestAccess() as any
+      
+      // Handle the access response based on the tutorial
+      if (access && access.error) {
+        console.error("Freighter Connection Error:", access.error)
+      } else {
+        // Fallback for older extension versions that return string directly
+        const userAddress = typeof access === 'string' ? access : access.address
+        
+        if (userAddress) {
+          console.log("Connected:", userAddress)
+          setAddress(userAddress)
+          setIsConnected(true)
+        }
+      }
+    } catch (error) {
+      console.error("Wallet connection failed:", error)
+    } finally {
+      setIsPending(false)
+    }
+  }
+
+  const disconnect = () => {
+    setAddress('')
+    setIsConnected(false)
+  }
+
+  // Mocking values since we removed EVM smart contract logic
+  const supplied = '0.00'
+  const borrowed = '0.00'
+  const healthFactor = '0.00'
+  const displayBalance = isConnected ? '10.0000' : '0.0000'
 
   const [depositAmount, setDepositAmount] = useState('')
   const [borrowAmount, setBorrowAmount] = useState('')
-
-  const displayBalance = balance ? (Number(balance.value) / 10 ** balance.decimals).toFixed(4) : '0.0000'
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#0B0C10] via-[#1F2833] to-[#0B0C10] text-gray-200 font-sans selection:bg-cyan-500 selection:text-white relative overflow-hidden">
@@ -53,11 +72,11 @@ function App() {
         {isConnected ? (
           <div className="flex items-center gap-4">
             <div className="hidden md:flex flex-col text-right">
-              <span className="text-sm font-medium text-gray-300">{displayBalance} {balance?.symbol}</span>
+              <span className="text-sm font-medium text-gray-300">{displayBalance} XLM</span>
               <span className="text-xs text-gray-500">{address?.slice(0, 6)}...{address?.slice(-4)}</span>
             </div>
             <button 
-              onClick={() => disconnect()}
+              onClick={disconnect}
               className="px-5 py-2.5 rounded-full text-sm font-semibold bg-white/5 hover:bg-white/10 border border-white/10 transition-all duration-300 hover:shadow-[0_0_15px_rgba(255,255,255,0.1)] active:scale-95"
             >
               Disconnect
@@ -65,7 +84,7 @@ function App() {
           </div>
         ) : (
           <button 
-            onClick={() => connect({ connector: connectors[0] })}
+            onClick={connectWallet}
             className="px-6 py-2.5 rounded-full text-sm font-semibold bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white transition-all duration-300 shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 active:scale-95"
           >
             Connect Wallet
@@ -81,7 +100,7 @@ function App() {
             <p className="text-lg text-gray-400 max-w-2xl mb-10 leading-relaxed">Deposit your favorite crypto assets as collateral and instantly borrow stablecoins with the most competitive interest rates in DeFi.</p>
             
             <button 
-              onClick={() => connect({ connector: connectors[0] })}
+              onClick={connectWallet}
               disabled={isPending}
               className="group relative px-8 py-4 rounded-full text-lg font-bold bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white transition-all duration-300 shadow-[0_0_30px_rgba(6,182,212,0.3)] hover:shadow-[0_0_40px_rgba(6,182,212,0.5)] active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-3 min-w-[240px]"
             >
@@ -114,7 +133,7 @@ function App() {
             <div className="p-8 rounded-3xl bg-white/5 border border-white/10 backdrop-blur-xl shadow-2xl relative group overflow-hidden transition-all duration-500 hover:border-cyan-500/30">
               <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-cyan-500 to-transparent opacity-50 group-hover:opacity-100 transition-opacity"></div>
               <h3 className="text-xl font-semibold mb-2 text-white">Deposit Collateral</h3>
-              <p className="text-sm text-gray-400 mb-8">Supply WETH to increase your borrowing capacity.</p>
+              <p className="text-sm text-gray-400 mb-8">Supply XLM to increase your borrowing capacity.</p>
               
               <div className="bg-black/20 rounded-2xl p-4 border border-white/5 flex items-center justify-between mb-6 focus-within:border-cyan-500/50 transition-colors">
                 <input 
@@ -125,18 +144,18 @@ function App() {
                   className="bg-transparent text-3xl font-light text-white outline-none w-full placeholder-gray-600"
                 />
                 <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-lg">
-                  <div className="w-5 h-5 rounded-full bg-blue-500 flex items-center justify-center text-[10px] font-bold">ETH</div>
-                  <span className="font-medium text-sm">WETH</span>
+                  <div className="w-5 h-5 rounded-full bg-blue-500 flex items-center justify-center text-[10px] font-bold">XLM</div>
+                  <span className="font-medium text-sm">XLM</span>
                 </div>
               </div>
               
               <div className="flex justify-between text-sm text-gray-400 mb-6 px-1">
-                <span>Wallet Balance: <span className="text-white">{displayBalance} {balance?.symbol || 'ETH'}</span></span>
+                <span>Wallet Balance: <span className="text-white">{displayBalance} XLM</span></span>
                 <button className="text-cyan-400 hover:text-cyan-300 transition-colors">Max</button>
               </div>
 
               <button className="w-full py-4 rounded-xl text-md font-bold bg-white/10 hover:bg-white/15 border border-white/10 hover:border-cyan-500/50 text-white transition-all duration-300 active:scale-[0.98]">
-                Supply WETH
+                Supply XLM
               </button>
             </div>
 
@@ -173,7 +192,7 @@ function App() {
             {/* Stats Overview */}
             <div className="md:col-span-2 mt-4 grid grid-cols-2 md:grid-cols-4 gap-4">
               {[
-                {label: 'Total Supplied', val: `${supplied} WETH`}, 
+                {label: 'Total Supplied', val: `${supplied} XLM`}, 
                 {label: 'Total Borrowed', val: `$${borrowed}`}, 
                 {label: 'Net APY', val: '4.2%'}, 
                 {label: 'Health Factor', val: healthFactor}
